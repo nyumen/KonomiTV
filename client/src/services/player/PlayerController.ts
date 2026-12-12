@@ -608,6 +608,11 @@ class PlayerController {
                         default_quality = this.quality_profile.video_streaming_quality === '1080p-60fps' ?
                             '1080p (60fps)' : this.quality_profile.video_streaming_quality;
                     }
+                    // iPhone・iPad の Safari で画質を切り替えてページを読み込み直したときは、URL で指定された画質で再生を始める
+                    const url_quality = new URLSearchParams(window.location.search).get('quality');
+                    if (url_quality !== null && qualities.some(quality => quality.name === url_quality)) {
+                        default_quality = url_quality;
+                    }
                     if (options.default_quality !== null) {
                         // PlayerController.init() のオプションでデフォルト画質が指定されている場合は
                         // 画質プロファイルに記載の画質ではなく、指定された（前回再生時の）画質を使ってレジュームする
@@ -1077,6 +1082,22 @@ class PlayerController {
             const originalSwitchQuality = dplayer_instance.switchQuality.bind(dplayer_instance);
             dplayer_instance.switchQuality = (index: number): void => {
                 const target_quality = dplayer_instance.options.video.quality?.[index];
+
+                // iPhone・iPad の Safari では、画質を切り替えると映像のデコードは続くのに画面が真っ黒のまま更新されなくなることがある
+                // プレイヤーを作り直しても回復せず、ページを読み込み直したときだけ回復するため、
+                // 切り替え前の再生位置と選んだ画質を URL に指定して、ページを読み込み直す
+                if (Utils.isSafari() === true && Utils.isMobileDevice() === true) {
+                    if (target_quality === undefined || index === dplayer_instance.qualityIndex) {
+                        return;
+                    }
+                    const reload_url = new URL(window.location.href);
+                    reload_url.searchParams.set('playback_position', dplayer_instance.video.currentTime.toFixed(3));
+                    reload_url.searchParams.set('quality', target_quality.name);
+                    dplayer_instance.notice(`画質を ${target_quality.name} に切り替えています…`, -1);
+                    window.location.replace(reload_url.toString());
+                    return;
+                }
+
                 if (target_quality?.type === 'hls' && dplayer_instance.options?.pluginOptions?.hls &&
                     dplayer_instance.video && dplayer_instance.options.live !== true) {
                     // 画質切り替え前の再生位置を hls.js の startPosition に指定して、無駄な HLS セグメントの取得を抑止する
