@@ -51,6 +51,7 @@ export interface ILocalClientSettings extends IClientSettings {
     twitter_reply_thread_states: Record<string, ITwitterReplyThreadState>;
     bluesky_reply_thread_states: Record<string, IBlueskyReplyThreadState>;
     selected_quality_profile_type: 'Wi-Fi' | 'Cellular' | null;
+    video_programs_view_mode: 'Program' | 'Series';
     saved_twitter_hashtags: string[];
     mylist: {
         type: 'Series' | 'RecordedProgram';
@@ -166,6 +167,9 @@ export const ILocalClientSettingsDefault: ILocalClientSettings = {
     // iOS / iPadOS の Safari のように回線の種類を取得できないモバイル端末では、サーバーへの応答時間を測れなかったときにだけ使う
     // どの回線で視聴しているかは端末ごとに異なるため、サーバー設定同期で別端末へ引き継がない
     selected_quality_profile_type: null,
+    // 録画番組一覧の表示方法 (録画ごと / シリーズごと) (同期無効)
+    // シリーズごとの表示は番組タイトルから取り出した作品名でまとめる、クライアントだけで完結する表示のため、サーバー設定同期の対象に加えない
+    video_programs_view_mode: 'Program',
     // 保存している Twitter のハッシュタグが入るリスト
     saved_twitter_hashtags: [],
 
@@ -381,6 +385,7 @@ export const SYNCABLE_SETTINGS_KEYS: (keyof IClientSettings)[] = [
     // twitter_reply_thread_states: 同期無効
     // bluesky_reply_thread_states: 同期無効
     // selected_quality_profile_type: 同期無効
+    // video_programs_view_mode: 同期無効
     'saved_twitter_hashtags',
     'mylist',
     'watched_history',
