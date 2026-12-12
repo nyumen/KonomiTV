@@ -88,7 +88,7 @@
                 </v-btn>
                 <!-- mock の予約 (予約なし) の場合: 予約追加ボタン -->
                 <v-btn v-if="showAddButton" class="px-3" color="secondary" variant="flat"
-                    :disabled="!isEDCBBackend" :loading="isAdding" @click="handleAddReservation">
+                    :disabled="!isEDCBBackend" @click="handleOpenAddDialog">
                     <Icon icon="fluent:timer-16-regular" width="20px" height="20px" />
                     <span class="ml-1">予約を追加</span>
                 </v-btn>
@@ -182,11 +182,20 @@
             </v-card-actions>
         </v-card>
     </v-dialog>
+
+    <!-- 予約追加ダイアログ (torne 風) -->
+    <ReservationAddDialog
+        v-model="showAddDialog"
+        :program="displayProgram"
+        :channel="channel ?? reservation?.channel ?? null"
+        :record-settings="currentSettings ?? reservation?.record_settings ?? null"
+        @added="handleReservationAdded" />
 </template>
 <script lang="ts" setup>
 
 import { ref, computed, watch, onMounted } from 'vue';
 
+import ReservationAddDialog from '@/components/Reservations/ReservationAddDialog.vue';
 import ReservationProgramInfo from '@/components/Reservations/ReservationProgramInfo.vue';
 import ReservationRecordingSettings from '@/components/Reservations/ReservationRecordingSettings.vue';
 import Message from '@/message';
@@ -245,6 +254,9 @@ const currentSettings = ref<IRecordSettings | null>(null);
 
 // 削除確認ダイアログの表示状態
 const showDeleteDialog = ref(false);
+
+// 予約追加ダイアログの表示状態
+const showAddDialog = ref(false);
 
 // 閉じる確認ダイアログの表示状態
 const showCloseConfirmDialog = ref(false);
@@ -396,6 +408,31 @@ const confirmDelete = async () => {
     } catch (error) {
         console.error('Failed to delete reservation:', error);
     }
+};
+
+// 予約追加ダイアログを開く
+const handleOpenAddDialog = () => {
+    if (!isEDCBBackend.value) {
+        Message.error('録画予約機能は EDCB バックエンド選択時のみ利用できます。');
+        return;
+    }
+    // バリデーションチェック (保存処理と同じ)
+    const recordSettings = currentSettings.value ?? props.reservation?.record_settings;
+    if (recordSettings) {
+        const captionIsDefault = recordSettings.caption_recording_mode === 'Default';
+        const dataBroadcastingIsDefault = recordSettings.data_broadcasting_recording_mode === 'Default';
+        if (captionIsDefault !== dataBroadcastingIsDefault) {
+            Message.warning('字幕データ録画設定・データ放送録画設定を明示的に設定する際は、両方とも「デフォルト設定を使う」以外に設定してください。');
+            return;
+        }
+    }
+    showAddDialog.value = true;
+};
+
+// 予約追加完了ハンドラー
+const handleReservationAdded = () => {
+    emit('added');
+    isVisible.value = false;
 };
 
 // 予約追加処理

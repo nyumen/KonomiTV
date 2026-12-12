@@ -102,6 +102,8 @@ class VideoStream:
     # 録画視聴セッションのインスタンスが入る、セッション ID をキーとした辞書
     # この辞書に録画視聴セッションに関する全てのデータが格納されている
     __instances: ClassVar[dict[str, VideoStream]] = {}
+    # ローカル改造: 古い録画視聴セッションを破棄するタスクへの参照 (自然終了するまで強参照を保持する)
+    __old_session_destroy_tasks: ClassVar[set[asyncio.Task[None]]] = set()
 
     # recorded_videos.segment_map の JSON 更新を録画ファイル単位で直列化するロック
     ## SQLite の select_for_update() だけでは同一プロセス内の別視聴セッション同士の読み直し競合を十分に避けられない
@@ -178,6 +180,18 @@ class VideoStream:
             # キャンセルされない限り SESSION_TIMEOUT 秒後にインスタンスを破棄するタイマー
             # cancel_destroy_timer() を呼び出すことでタイマーをキャンセルできる
             instance._cancel_destroy_timer = SetTimeout(lambda: asyncio.create_task(instance.destroy()), cls.SESSION_TIMEOUT)
+
+            # ローカル改造: 同じ録画番組の古い録画視聴セッションがあれば終了する
+            ## 一覧に戻って開き直したりプレーヤーを再起動したりすると新しいセッションが作られるが、古いセッションは
+            ## SESSION_TIMEOUT 秒が経つまで先読みのエンコードを続けるため、新しいセッションのエンコーダーが動けず時間切れになることがある
+            for old_instance in list(cls.__instances.values()):
+                if old_instance.recorded_program.id == recorded_program.id:
+                    logging.info(f'{old_instance.log_prefix} Finishing the old session because a new session for the same video has started.')
+                    # 破棄タイマーを止めてから破棄し、タイマーと二重に destroy() が呼ばれないようにする
+                    old_instance._cancel_destroy_timer()
+                    destroy_task = asyncio.create_task(old_instance.destroy())
+                    cls.__old_session_destroy_tasks.add(destroy_task)
+                    destroy_task.add_done_callback(cls.__old_session_destroy_tasks.discard)
 
             # 生成したインスタンスを登録する
             cls.__instances[session_id] = instance

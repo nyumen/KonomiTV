@@ -176,14 +176,14 @@ class KeyboardShortcutManager implements PlayerManager {
                 this.player.video.currentTime = this.player.video.currentTime + 0.5;
             }},
 
-            // ←: ビデオ視聴: 5秒早戻し
+            // ←: ビデオ視聴: 設定秒数分早戻し (ローカル改造: 既定 10 秒、設定で変更可能)
             {mode: 'Video', key: 'ArrowLeft', repeat: true, ctrl: false, shift: false, alt: false, handler: () => {
-                this.player.seek(this.player.video.currentTime - 5);
+                this.player.seek(this.player.video.currentTime - settings_store.settings.video_seek_backward_seconds);
             }},
 
-            // →: ビデオ視聴: 5秒早送り
+            // →: ビデオ視聴: 設定秒数分早送り (ローカル改造: 既定 30 秒、設定で変更可能)
             {mode: 'Video', key: 'ArrowRight', repeat: true, ctrl: false, shift: false, alt: false, handler: () => {
-                this.player.seek(this.player.video.currentTime + 5);
+                this.player.seek(this.player.video.currentTime + settings_store.settings.video_seek_forward_seconds);
             }},
 
             // Ctrl + ←: ビデオ視聴: 15秒早戻し

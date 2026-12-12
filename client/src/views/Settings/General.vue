@@ -149,6 +149,49 @@
                     v-model.number="settingsStore.settings.video_watched_history_max_count">
                 </v-text-field>
             </div>
+            <div class="settings__item">
+                <div class="settings__item-heading">スキップ秒数 (戻し)</div>
+                <div class="settings__item-label">
+                    録画再生時の「戻し」ボタンと ← キーで何秒戻すかを設定します。デフォルトは 10 秒です。<br>
+                    このデバイス (ブラウザ) にのみ保存されます。
+                </div>
+                <v-select class="settings__item-form" color="primary" variant="outlined" hide-details
+                    :density="is_form_dense ? 'compact' : 'default'"
+                    :items="[5, 10, 15, 30]" suffix="秒"
+                    v-model="settingsStore.settings.video_seek_backward_seconds">
+                </v-select>
+            </div>
+            <div class="settings__item">
+                <div class="settings__item-heading">スキップ秒数 (送り)</div>
+                <div class="settings__item-label">
+                    録画再生時の「送り」ボタンと → キーで何秒送るかを設定します。デフォルトは 30 秒です。<br>
+                    このデバイス (ブラウザ) にのみ保存されます。
+                </div>
+                <v-select class="settings__item-form" color="primary" variant="outlined" hide-details
+                    :density="is_form_dense ? 'compact' : 'default'"
+                    :items="[10, 15, 30, 60]" suffix="秒"
+                    v-model="settingsStore.settings.video_seek_forward_seconds">
+                </v-select>
+            </div>
+            <div class="settings__item">
+                <div class="settings__item-heading">録画再生の再生速度</div>
+                <div class="settings__item-label">
+                    録画再生を前回視聴時と同じ速度で開始します。再生中にプレイヤーの設定メニューから変更すると、次回にも引き継がれます。デフォルトは 1 倍 (等速) です。<br>
+                    ライブ視聴には適用されません。このデバイス (ブラウザ) にのみ保存されます。
+                </div>
+                <v-select class="settings__item-form" color="primary" variant="outlined" hide-details
+                    :density="is_form_dense ? 'compact' : 'default'"
+                    :items="[
+                        {title: '0.75 倍', value: 0.75},
+                        {title: '1 倍 (等速)', value: 1},
+                        {title: '1.25 倍', value: 1.25},
+                        {title: '1.5 倍', value: 1.5},
+                        {title: '1.75 倍', value: 1.75},
+                        {title: '2 倍', value: 2},
+                    ]"
+                    v-model="settingsStore.settings.video_playback_rate">
+                </v-select>
+            </div>
             <v-divider class="mt-6"></v-divider>
             <div class="settings__item">
                 <div class="settings__item-heading">設定をエクスポート</div>

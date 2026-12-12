@@ -761,4 +761,112 @@ export class ProgramUtils {
         }
         return result;
     }
+
+
+    /**
+     * 番組タイトルから記号・サブタイトル・話数などを除去し、自動予約のキーワード候補リストを抽出する
+     * 1番目の候補は最も安全で簡潔な番組名（スペース区切りやサブタイトルをすべてカットしたもの）
+     * @param rawTitle 番組タイトル
+     * @returns クレンジングされたキーワード候補のリスト
+     */
+    static extractTitleCandidates(rawTitle: string): string[] {
+        if (!rawTitle) return [''];
+
+        // 1. 全角英数・記号の統一フォーマット化
+        let base = ProgramUtils.formatString(rawTitle);
+
+        // 2. ARIB 外字記号 ([字], [新], [デ], (字) 等) を除去
+        const mark = '新|終|再|交|映|手|声|多|副|字|文|CC|OP|二|S|B|SS|無|無料|' +
+            'C|S1|S2|S3|MV|双|デ|D|N|W|P|H|HV|SD|天|解|料|前|後初|生|販|吹|PPV|' +
+            '演|移|他|収|・|英|韓|中|字/日|字/日英|3D|2ndScr|2K|4K|8K|5.1|7.1|22.2|60P|120P|d|HC|HDR|Hi-Res|Lossless|SHV|UHD|VOD|配|初';
+        base = base.replace(new RegExp(`\\[(${mark})\\]`, 'gi'), ' ');
+        base = base.replace(new RegExp(`\\((${mark})\\)`, 'gi'), ' ');
+
+        // 3. 枠名や定型プレフィックスの除去 (例: 【連続テレビ小説】, 【木曜劇場】, [新番組])
+        base = base.replace(/【(特選|アンコール|新|終|再|字|デ|解|連続テレビ小説|ドラマ|アニメ|映画|生放送|プレミアム|金曜ロードショー|土曜プレミアム)[^】]*】/gi, ' ');
+
+        // 4. トピック記号 (▽, ▼, ◆, ◇, ★, ☆, ■, ●, ○) 以降を除去
+        base = base.split(/[▽▼◆◇★☆■●○]/)[0];
+
+        // 5. 【...】や「...」や『...』で囲まれたサブタイトル以降を除去
+        // ただし「貸した魔力は【リボ払い】で強制徴収」のように前後が文字に挟まれた【...】は作品名の一部なので残す (ローカル改変)
+        for (const match of base.matchAll(/【[^】]*】/g)) {
+            const index = match.index ?? 0;
+            const prev = base[index - 1];
+            const next = base[index + match[0].length];
+            const is_embedded = prev !== undefined && /\S/.test(prev) && next !== undefined && /\S/.test(next);
+            if (is_embedded === false) {
+                base = base.slice(0, index) + ' ';
+                break;
+            }
+        }
+        base = base.replace(/[「『][^」』]+[」』].*$/, ' ');
+
+        // 6. 話数表記・シーズン表記 (第○話, 第○回, #01, ＃１, season 25, (1) 等) 以降を除去
+        base = base.replace(/(?:^|\s)(?:第[0-9０-９一二三四五六七八九十百]+[話回章]|#[0-9０-９]+|＃[0-9０-９]+|season\s*[0-9０-９]+|シリーズ\s*[0-9０-９]+|\([0-9０-９]+\)|（[0-9０-９]+）).*$/i, ' ');
+
+        // 7. 連続する空白の正規化とトリム
+        base = base.replace(/\s+/g, ' ').trim();
+
+        if (base.length === 0) {
+            base = ProgramUtils.formatString(rawTitle)
+                .replace(new RegExp(`\\[(${mark})\\]`, 'gi'), '')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        if (base.length === 0) return [rawTitle.trim()];
+
+        // 8. スペース区切りによるトークン分割とサブタイトル判定
+        const tokens = base.split(' ').filter(t => t.length > 0);
+        if (tokens.length <= 1) {
+            return [base];
+        }
+
+        // サブタイトル・煽り文句・SP名などの特徴パターン
+        const subtitlePattern = /[!！?？]|SP$|スペシャル|拡大版|特集|探訪|密着|潜入|事件|前編|後編|の巻|セレクション|総集編/;
+
+        const candidates: string[] = [];
+
+        // 最もクリーンで安全な短い番組名（先頭トークン）
+        // 例: "ザ・バックヤード"
+        candidates.push(tokens[0]);
+
+        // 2語目までがサブタイトル特徴を持たない場合、2語結合の候補も提示
+        // 例: "くりぃむクイズ ミラクル9"
+        if (tokens.length >= 2 && !subtitlePattern.test(tokens[1])) {
+            const twoTokens = `${tokens[0]} ${tokens[1]}`;
+            if (!candidates.includes(twoTokens)) {
+                candidates.push(twoTokens);
+            }
+        }
+
+        // サブタイトル特徴を持つトークンを除外した結合
+        const cleanTokens = tokens.filter((token, index) => {
+            if (index === 0) return true;
+            return !subtitlePattern.test(token);
+        });
+        const cleanAll = cleanTokens.join(' ');
+        if (!candidates.includes(cleanAll)) {
+            candidates.push(cleanAll);
+        }
+
+        // 全文（ベース文字列）も選択肢として末尾に追加
+        if (!candidates.includes(base)) {
+            candidates.push(base);
+        }
+
+        return candidates;
+    }
+
+
+    /**
+     * 番組タイトルから記号・サブタイトル・話数などを除去し、自動予約のキーワードに適した純粋な番組名を抽出する
+     * @param rawTitle 番組タイトル
+     * @returns クレンジングされた番組名
+     */
+    static extractCleanTitle(rawTitle: string): string {
+        const candidates = ProgramUtils.extractTitleCandidates(rawTitle);
+        return candidates[0] || rawTitle;
+    }
 }

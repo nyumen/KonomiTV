@@ -175,7 +175,9 @@ class VideoEncodingTask:
 
         # 音声
         ## 音声が 5.1ch かどうかに関わらず、ステレオにダウンミックスする
-        options.append(f'-acodec aac -aac_coder twoloop -ac 2 -ab {QUALITY[quality].audio_bitrate} -ar 48000 -af volume=2.0')
+        ## ローカル改造: 受信ドロップで音声が欠けている区間を無音で埋め、音声のタイムスタンプを連続させる
+        ## 欠けたまま出力すると、再生側が欠けを詰めて音声を流すため、欠けを通過するたびに音声が映像より先にずれていく
+        options.append(f'-acodec aac -aac_coder twoloop -ac 2 -ab {QUALITY[quality].audio_bitrate} -ar 48000 -af volume=2.0,aresample=async=1:min_hard_comp=0.1')
 
         # 出力 TS のタイムスタンプオフセット
         options.append(f'-output_ts_offset {output_ts_offset}')
@@ -377,7 +379,9 @@ class VideoEncodingTask:
 
         # 音声
         options.append(f'--audio-codec aac:aac_coder=twoloop --audio-bitrate {QUALITY[quality].audio_bitrate}')
-        options.append('--audio-samplerate 48000 --audio-filter volume=2.0 --audio-ignore-decode-error 30')
+        ## ローカル改造: 受信ドロップで音声が欠けている区間を無音で埋め、音声のタイムスタンプを連続させる
+        ## 欠けたまま出力すると、再生側が欠けを詰めて音声を流すため、欠けを通過するたびに音声が映像より先にずれていく
+        options.append('--audio-samplerate 48000 --audio-filter volume=2.0,aresample=async=1:min_hard_comp=0.1 --audio-ignore-decode-error 30')
 
         # 出力 TS のタイムスタンプオフセット
         options.append(f'-m output_ts_offset:{output_ts_offset}')
@@ -1061,8 +1065,14 @@ class VideoEncodingTask:
                 latest_pmt: PMTSection | None = None
 
                 # エンコーダーの出力読み取りタイムアウトを設定
+                ## 最初の出力までは、入力ストリームの解析 (--input-analyze) とエンコーダーの初期化を待つため長めに待つ
+                ## 別の録画のエンコードが同時に動いている間はデコーダーを取り合うため、最初の出力が10秒以上遅れることがある
+                ## ここで打ち切ってエンコーダーを起動し直しても、同時に動いているエンコードが終わるまで同じように遅れるだけなので、
+                ## エンコーダーが出力を始めるのを待ち続ける
+                first_read_timeout = 60.0  # 60秒
+                ## 出力を始めた後は、前回の出力から一定時間読み取れなければ、エンコーダーが停止したとみなす
                 read_timeout = 10.0  # 10秒
-                last_read_time = asyncio.get_running_loop().time()
+                is_waiting_first_output = True
 
                 # 新しいセグメントのエンコードを開始するため、バッファをリセット
                 encoded_segment = bytearray()
@@ -1089,39 +1099,43 @@ class VideoEncodingTask:
                     if self._is_cancelled is True:
                         break
 
-                    # エンコーダーの出力読み取りタイムアウトをチェック
-                    current_time = asyncio.get_running_loop().time()
-                    if current_time - last_read_time > read_timeout:
-                        logging.warning(f'{self.video_stream.log_prefix}[Segment {current_sequence}] Encoder output read timeout.')
-                        break
-
-                    # 同期バイトを探す
-                    isEOF = False
-                    while True:
-                        try:
-                            # この時点で既にエンコーダープロセスが終了していたら処理中断
-                            if self._encoder_process is None:
-                                break
-                            sync_byte = await self._encoder_process.stdout.readexactly(1)
-                            if sync_byte == ts.SYNC_BYTE:
-                                break
-                            elif sync_byte == b'':
-                                isEOF = True
-                                break
-                        except asyncio.IncompleteReadError:
-                            isEOF = True
-                        break
-                    if isEOF:
-                        break
-
-                    # TS パケットを読み込む
+                    # エンコーダーの出力を、読み取りタイムアウトの期限を付けて読み取る
+                    ## 出力を待っている間も期限を数え、期限までに TS パケットを1つ読み取れなければ処理を中断する
                     try:
-                        # この時点で既にエンコーダープロセスが終了していたら処理中断
-                        if self._encoder_process is None:
-                            break
-                        packet = ts.SYNC_BYTE + await self._encoder_process.stdout.readexactly(ts.PACKET_SIZE - 1)
-                        last_read_time = current_time  # 正常に読み取れた場合はタイムアウトをリセット
-                    except asyncio.IncompleteReadError:
+                        async with asyncio.timeout(first_read_timeout if is_waiting_first_output is True else read_timeout):
+
+                            # 同期バイトを探す
+                            isEOF = False
+                            while True:
+                                try:
+                                    # この時点で既にエンコーダープロセスが終了していたら処理中断
+                                    if self._encoder_process is None:
+                                        break
+                                    sync_byte = await self._encoder_process.stdout.readexactly(1)
+                                    if sync_byte == ts.SYNC_BYTE:
+                                        break
+                                    elif sync_byte == b'':
+                                        isEOF = True
+                                        break
+                                except asyncio.IncompleteReadError:
+                                    isEOF = True
+                                break
+                            if isEOF:
+                                break
+
+                            # TS パケットを読み込む
+                            try:
+                                # この時点で既にエンコーダープロセスが終了していたら処理中断
+                                if self._encoder_process is None:
+                                    break
+                                packet = ts.SYNC_BYTE + await self._encoder_process.stdout.readexactly(ts.PACKET_SIZE - 1)
+                                is_waiting_first_output = False
+                            except asyncio.IncompleteReadError:
+                                break
+
+                    # 期限までに読み取れなかった場合は、エンコーダーが停止したとみなして処理を中断する
+                    except TimeoutError:
+                        logging.warning(f'{self.video_stream.log_prefix}[Segment {current_sequence}] Encoder output read timeout.')
                         break
 
                     # PID を取得

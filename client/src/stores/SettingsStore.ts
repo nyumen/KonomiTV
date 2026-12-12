@@ -87,6 +87,8 @@ export interface ILocalClientSettings extends IClientSettings {
     tv_panel_active_tab: 'Program' | 'Channel' | 'Comment' | 'Twitter';
     video_panel_active_tab: 'RecordedProgram' | 'Series' | 'Comment' | 'Twitter';
     video_watched_history_max_count: number;
+    video_seek_backward_seconds: number;
+    video_seek_forward_seconds: number;
     tv_streaming_quality: LiveStreamingQuality;
     tv_streaming_quality_cellular: LiveStreamingQuality;
     tv_data_saver_mode: boolean;
@@ -251,6 +253,10 @@ export const ILocalClientSettingsDefault: ILocalClientSettings = {
     // 視聴履歴の保持件数 (Default: 50件)
     // この値を超えると、最も古い視聴履歴から自動的に削除される
     video_watched_history_max_count: 50,
+    // ビデオ視聴時のスキップ秒数 (戻し) (Default: 10秒) (ローカル改造で追加)
+    video_seek_backward_seconds: 10,
+    // ビデオ視聴時のスキップ秒数 (送り) (Default: 30秒) (ローカル改造で追加)
+    video_seek_forward_seconds: 30,
 
     // ***** 設定 → 画質 *****
 
@@ -412,6 +418,8 @@ export const SYNCABLE_SETTINGS_KEYS: (keyof IClientSettings)[] = [
     'tv_panel_active_tab',
     'video_panel_active_tab',
     'video_watched_history_max_count',
+    // video_seek_backward_seconds: 同期無効 (ローカル改造で追加した端末ローカル設定)
+    // video_seek_forward_seconds: 同期無効 (ローカル改造で追加した端末ローカル設定)
     // tv_streaming_quality: 同期無効
     // tv_streaming_quality_cellular: 同期無効
     // tv_data_saver_mode: 同期無効

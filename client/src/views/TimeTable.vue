@@ -119,6 +119,14 @@
             @updated="onReservationUpdated"
             @deleted="onReservationDeleted"
         />
+        <!-- 予約追加ダイアログ (torne 風) -->
+        <ReservationAddDialog
+            v-model="isAddDialogOpen"
+            :program="addDialogProgram"
+            :channel="addDialogChannel"
+            :record-settings="addDialogRecordSettings"
+            @added="onReservationAdded"
+        />
     </div>
 </template>
 <script lang="ts" setup>
@@ -129,6 +137,7 @@ import type { Dayjs } from 'dayjs';
 
 import HeaderBar from '@/components/HeaderBar.vue';
 import Navigation from '@/components/Navigation.vue';
+import ReservationAddDialog from '@/components/Reservations/ReservationAddDialog.vue';
 import ReservationDetailDrawer from '@/components/Reservations/ReservationDetailDrawer.vue';
 import TimeTableSettingsDialog from '@/components/Settings/TimeTableSettings.vue';
 import SPHeaderBar from '@/components/SPHeaderBar.vue';
@@ -241,6 +250,12 @@ const drawerReservation = ref<IReservation | null>(null);
 const drawerProgram = ref<IProgram | null>(null);
 const drawerChannel = ref<IChannel | null>(null);
 const isDrawerProgramPast = ref(false);
+
+// 予約追加ダイアログ (torne 風) の状態
+const isAddDialogOpen = ref(false);
+const addDialogProgram = ref<IProgram | null>(null);
+const addDialogChannel = ref<IChannel | null>(null);
+const addDialogRecordSettings = ref<IRecordSettings | null>(null);
 
 
 // チャンネルタイプの選択肢
@@ -703,14 +718,11 @@ async function onQuickReserve(programId: string, channel: IChannel, program: ITi
         return;
     }
 
-    // 予約がない場合はデフォルト設定でワンクリック予約追加
-    const defaultSettings = await getDefaultRecordSettings();
-    const success = await Reservations.addReservation(programId, defaultSettings);
-    if (success) {
-        Message.success('録画予約を追加しました。');
-        // 番組表データを再取得して予約状態を更新
-        await timetableStore.fetchTimeTableData();
-    }
+    // 予約がない場合は torne 風の予約追加ダイアログを表示
+    addDialogProgram.value = program as unknown as IProgram;
+    addDialogChannel.value = channel;
+    addDialogRecordSettings.value = await getDefaultRecordSettings();
+    isAddDialogOpen.value = true;
 }
 
 // ライフサイクル
