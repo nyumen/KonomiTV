@@ -36,13 +36,7 @@
                     <v-switch id="offline_download_data_saver_mode" v-model="isDataSaverMode" color="primary" hide-details
                         :disabled="isHEVCSupported === false" />
                 </div>
-                <div class="offline-download-dialog__switch mt-3">
-                    <div>
-                        <label class="font-weight-bold mb-1" style="font-size: 15px;" for="offline_download_24fps_mode">24fps モード</label>
-                        <label class="text-text-darken-1" for="offline_download_24fps_mode">映画やアニメなど 24fps で制作された映像を検出し、本来の動きに近づけます。</label>
-                    </div>
-                    <v-switch id="offline_download_24fps_mode" v-model="is24fpsMode" color="primary" hide-details />
-                </div>
+                <!-- ローカル改造: N100 では 24fps モードの変換が通常の4〜5倍重いため、24fps モードの選択肢を表示せず常にオフで保存する -->
                 <div class="offline-download-dialog__switch mt-3"
                     :class="{'offline-download-dialog__switch--disabled': isBackgroundFetchSupported !== true}">
                     <div>
@@ -128,7 +122,6 @@ const emit = defineEmits<{
 // ダイアログを開くたびに容量優先の既定値へ戻し、前回の高画質設定を意図せず引き継がない
 const selectedQuality = ref('720p');
 const isDataSaverMode = ref(true);
-const is24fpsMode = ref(true);
 // Background Fetch は同時に1件までしか実行できず、Android では開始しないことがあるため、明示的に選ばれたときだけ使う
 const isBackgroundDownload = ref(false);
 const isBackgroundFetchSupported = ref<boolean | null>(null);
@@ -172,7 +165,7 @@ const buildAPIQuality = (): string => {
         isDataSaverMode: isDataSaverMode.value,
         isHEVCSupported: isHEVCSupported.value,
         isHEVC10bitSupported: isHEVC10bitSupported.value,
-        is24fpsMode: is24fpsMode.value,
+        is24fpsMode: false,
     });
 };
 
@@ -230,7 +223,6 @@ watch(() => props.show, async (show) => {
     isPreparing.value = true;
     selectedQuality.value = '720p';
     isDataSaverMode.value = isHEVCSupported.value;
-    is24fpsMode.value = true;
     isBackgroundDownload.value = false;
     try {
         const [savedVideoResult, activeJobResult, isBackgroundFetchSupportedResult] = await Promise.all([
