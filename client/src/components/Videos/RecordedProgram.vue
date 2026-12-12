@@ -159,7 +159,9 @@
                             </template>
                             <v-list-item-title class="ml-3">録画ファイル情報を表示</v-list-item-title>
                         </v-list-item>
-                        <v-list-item @click="downloadVideo" :disabled="program.recorded_video.status === 'Recording'">
+                        <!-- ローカル改造: スマホ・タブレットでは TS をそのまま保存しても KonomiTV で再生できないため、オフライン保存だけを表示する -->
+                        <v-list-item v-if="Utils.isMobileDevice() === false" @click="downloadVideo"
+                            :disabled="program.recorded_video.status === 'Recording'">
                             <template v-slot:prepend>
                                 <Icon icon="fluent:arrow-download-24-regular" width="20px" height="20px" />
                             </template>
